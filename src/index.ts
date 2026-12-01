@@ -5,10 +5,13 @@ import { initSync } from '@oxidezap/whatsapp-rust-bridge/host'
 import { DurableObject } from 'cloudflare:workers'
 import type { BotStatus } from './bot.ts'
 import { createStore } from './persistence.ts'
+import { PilotPool } from './pilot-pool.ts'
+export { PilotPool }
 
 interface Env {
   BOT: DurableObjectNamespace<Bot>
   ADMIN_TOKEN: string
+  PILOT_POOL?: DurableObjectNamespace<PilotPool>
 }
 
 const RECONNECT_DELAY_MS = 30_000
@@ -154,8 +157,22 @@ const PANEL_HTML = "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"ut
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
-    if (url.pathname === '/' && request.method === 'GET') {
-      return new Response(PANEL_HTML.replace('<!--QR_VENDOR-->', () => '<script>' + QR_SCRIPT + '</script>'), {
+    if (url.pathname === '/pilot/health' && request.method === 'GET')
+      return json({service:'i9-whatsapp-pilot',poolConfigured:Boolean(env.PILOT_POOL),authenticationConfigured:Boolean(env.ADMIN_TOKEN),mode:'zap1-only',trialMinutes:30})
+    if (url.pathname === '/pilot/instances' && request.method === 'GET') {
+      if (!env.ADMIN_TOKEN) return json({error:'admin_token_missing'},503)
+      if (request.headers.get('authorization') !== 'Bearer '+env.ADMIN_TOKEN) return json({error:'unauthorized'},401)
+      return json({initialSlots:['zap1'],capacity:3,slots:['zap1']})
+    }
+    if (url.pathname.startsWith('/pilot/instances/')) {
+      if (!env.ADMIN_TOKEN) return json({error:'admin_token_missing'},503)
+      if (request.headers.get('authorization') !== 'Bearer '+env.ADMIN_TOKEN) return json({error:'unauthorized'},401)
+      if (!env.PILOT_POOL) return json({error:'pilot_not_configured'},503)
+      return env.PILOT_POOL.getByName('i9-whatsapp-shared-pool-v1').fetch(request)
+    }
+    if ((url.pathname === '/' || url.pathname === '/pilot') && request.method === 'GET') {
+      const panel = url.pathname === '/pilot' ? PANEL_HTML.replaceAll('/instances', '/pilot/instances').replace('3 posições iniciais • 32 posições configuráveis • credenciais isoladas por instância','Piloto ZAP1 • janela de teste de 30 minutos • credenciais isoladas') : PANEL_HTML
+      return new Response(panel.replace('<!--QR_VENDOR-->', () => '<script>' + QR_SCRIPT + '</script>'), {
         headers: { ...responseHeaders, 'content-type': 'text/html; charset=utf-8', 'referrer-policy': 'no-referrer',
           'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" }
       })
