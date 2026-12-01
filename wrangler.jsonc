@@ -8,9 +8,10 @@
   "define": { "globalThis.process.getBuiltinModule": "undefined" },
   "rules": [{ "type": "CompiledWasm", "globs": ["**/*.wasm"], "fallthrough": false }],
   "durable_objects": {
-    "bindings": [{ "name": "BOT", "class_name": "Bot" }]
+    "bindings": [{ "name": "BOT", "class_name": "Bot" }, { "name": "PILOT_POOL", "class_name": "PilotPool" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Bot"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Bot"] }, { "tag": "v2", "new_sqlite_classes": ["PilotPool"] }],
+  "vars": { "PILOT_ENABLE_ALL": "false" },
   "observability": {
     "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": true, "persist": true },
     "traces": { "enabled": true, "head_sampling_rate": 1, "persist": true }
